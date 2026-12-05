@@ -63,6 +63,8 @@ pub trait ImmixHooks<VM: VMBinding>: Send + Sync {
 
 pub struct ImmixSpace<VM: VMBinding> {
     pub(crate) common: CommonSpace<VM>,
+    /// While set, every object is live (a young-generation collection).
+    all_live: std::sync::atomic::AtomicBool,
     pr: BlockPageResource<VM, Block>,
     /// Allocation status for all chunks in immix space
     pub chunk_map: ChunkMap,
@@ -123,6 +125,9 @@ impl<VM: VMBinding> SFT for ImmixSpace<VM> {
 
     fn is_live(&self, object: ObjectReference) -> bool {
         if self.common.is_uncollected() {
+            return true;
+        }
+        if self.all_live.load(Ordering::Relaxed) {
             return true;
         }
         if self.rc_enabled {
@@ -469,6 +474,7 @@ impl<VM: VMBinding> ImmixSpace<VM> {
         ));
         let space_index = common.descriptor.get_index();
         ImmixSpace {
+            all_live: std::sync::atomic::AtomicBool::new(false),
             pr: if common.vmrequest.is_discontiguous() {
                 BlockPageResource::new_discontiguous(
                     Block::LOG_PAGES,
@@ -521,6 +527,11 @@ impl<VM: VMBinding> ImmixSpace<VM> {
     /// Check if current GC is a defrag GC.
     pub fn in_defrag(&self) -> bool {
         self.defrag.in_defrag()
+    }
+
+    /// Report every object as live until reset (for collections that do not trace this space).
+    pub fn set_all_live(&self, all_live: bool) {
+        self.all_live.store(all_live, Ordering::Relaxed);
     }
 
     /// check if the current GC should do defragmentation.

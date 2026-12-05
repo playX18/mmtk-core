@@ -126,6 +126,10 @@ define_side_metadata_specs!(
     REGIONAL_REGION_PROJECTED = (global: false, log_num_of_bits: LOG_BITS_IN_ADDRESS, log_bytes_in_region: crate::policy::regionspace::LOG_BYTES_IN_REGION),
     // Regional PGC mark bit, for marking in place.
     REGIONAL_PGC_MARK = (global: false, log_num_of_bits: 0, log_bytes_in_region: LOG_MIN_OBJECT_SIZE as usize),
+    // ConcurrentGenImmix: 4-bit object age for nursery (survivor) objects.
+    CONGENIMMIX_AGE = (global: false, log_num_of_bits: 2, log_bytes_in_region: LOG_MIN_OBJECT_SIZE as usize),
+    // ConcurrentGenImmix: nursery mark bit for global marks, which mark the nursery in place.
+    CONGENIMMIX_MARK = (global: false, log_num_of_bits: 0, log_bytes_in_region: LOG_MIN_OBJECT_SIZE as usize),
 );
 
 #[cfg(test)]

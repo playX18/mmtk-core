@@ -123,6 +123,8 @@ pub struct LargeObjectSpace<VM: VMBinding> {
     pr: FreeListPageResource<VM>,
     mark_state: u8,
     in_nursery_gc: bool,
+    /// While set, every object is live (a young-generation collection).
+    all_live: std::sync::atomic::AtomicBool,
     treadmill: TreadMill,
     clear_log_bit_on_sweep: bool,
     pub num_pages_released_lazy: AtomicUsize,
@@ -142,6 +144,9 @@ impl<VM: VMBinding> SFT for LargeObjectSpace<VM> {
     }
     fn is_live(&self, object: ObjectReference) -> bool {
         if self.common.is_uncollected() {
+            return true;
+        }
+        if self.all_live.load(Ordering::Relaxed) {
             return true;
         }
         if self.rc_enabled {
@@ -470,6 +475,7 @@ impl<VM: VMBinding> LargeObjectSpace<VM> {
             common,
             mark_state: 0,
             in_nursery_gc: false,
+            all_live: std::sync::atomic::AtomicBool::new(false),
             treadmill: TreadMill::new(),
             clear_log_bit_on_sweep,
             num_pages_released_lazy: Default::default(),
@@ -508,6 +514,11 @@ impl<VM: VMBinding> LargeObjectSpace<VM> {
                 self.treadmill.add_to_treadmill(o, false);
             }
         }
+    }
+
+    /// Report every object as live until reset (for collections that do not trace this space).
+    pub fn set_all_live(&self, all_live: bool) {
+        self.all_live.store(all_live, Ordering::Relaxed);
     }
 
     pub fn prepare(&mut self, full_heap: bool) {
@@ -629,7 +640,12 @@ impl<VM: VMBinding> LargeObjectSpace<VM> {
         pages: usize,
         alloc_options: AllocationOptions,
     ) -> Address {
-        self.acquire(tls, pages, alloc_options)
+        let start = self.acquire(tls, pages, alloc_options);
+        if !start.is_zero() && self.should_allocate_logged() {
+            VM::VMObjectModel::GLOBAL_LOG_BIT_SPEC
+                .bulk_mark_as_logged(start, crate::util::conversions::pages_to_bytes(pages));
+        }
+        start
     }
 
     /// Attempt to mark `object`.  Return `true` if this invocation marked the object.

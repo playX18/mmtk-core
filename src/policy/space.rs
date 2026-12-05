@@ -433,6 +433,20 @@ pub trait Space<VM: VMBinding>: 'static + SFT + Sync + Downcast {
             .load(std::sync::atomic::Ordering::Acquire)
     }
 
+    /// Clear the unlog bits of memory a mutator allocator takes, so new objects start logged
+    /// whatever bulk unlogging left there.
+    fn set_allocate_logged(&self, logged: bool) {
+        self.common()
+            .allocate_logged
+            .store(logged, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    fn should_allocate_logged(&self) -> bool {
+        self.common()
+            .allocate_logged
+            .load(std::sync::atomic::Ordering::Relaxed)
+    }
+
     /// Clear the side log bits for allocated regions in this space.
     /// This method is only called if the plan knows the log bits are side metadata.
     fn clear_side_log_bits(&self);
@@ -547,6 +561,7 @@ pub struct CommonSpace<VM: VMBinding> {
     pub options: Arc<Options>,
 
     pub allocate_as_live: AtomicBool,
+    pub allocate_logged: AtomicBool,
 
     /// This GC doesn't trace the space, so all its objects are live.
     pub uncollected: AtomicBool,
@@ -643,6 +658,7 @@ impl<VM: VMBinding> CommonSpace<VM> {
             options: args.plan_args.options.clone(),
             allocate_as_live: AtomicBool::new(false),
             uncollected: AtomicBool::new(false),
+            allocate_logged: AtomicBool::new(false),
             p: PhantomData,
         };
 

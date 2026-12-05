@@ -46,6 +46,7 @@ mod sticky;
 
 mod concurrent;
 pub use concurrent::{ConcurrentPlan, Pause};
+pub(crate) mod congenimmix;
 mod immix;
 mod incremental_marksweep;
 mod lxr;
@@ -64,6 +65,7 @@ pub(crate) use generational::global::GenerationalPlan;
 
 /// Regional card table, for inlined barriers.
 pub use crate::policy::regionspace::cards as regional_cards;
+pub use congenimmix::CONCURRENT_GEN_IMMIX_CONSTRAINTS;
 pub use generational::copying::GENCOPY_CONSTRAINTS;
 pub use generational::immix::GENIMMIX_CONSTRAINTS;
 pub use immix::IMMIX_CONSTRAINTS;
