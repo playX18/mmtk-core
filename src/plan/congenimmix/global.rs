@@ -623,6 +623,14 @@ impl<VM: VMBinding> ConcurrentGenImmix<VM> {
             },
         );
         let common = CommonPlan::new(plan_args);
+        // Size the nursery now: allocation may start before `initialize_collection`, and a
+        // one-page nursery would ask for a collection that cannot run yet.
+        let heap = common
+            .base
+            .gc_trigger
+            .policy
+            .get_current_heap_size_in_pages();
+        let nursery_min = usize::max(1, heap * *options.congenimmix_nursery_min_percent / 100);
 
         let config = TenureConfig {
             strategy_fixed: *options.congenimmix_tenure_fixed,
@@ -640,7 +648,11 @@ impl<VM: VMBinding> ConcurrentGenImmix<VM> {
             dnss: *options.congenimmix_dnss,
         };
         // The nursery size is known in `on_collection_initialized`.
-        let policy = TenurePolicy::new(config, *options.congenimmix_initial_tenure_age, 0);
+        let policy = TenurePolicy::new(
+            config,
+            *options.congenimmix_initial_tenure_age,
+            nursery_min << LOG_BYTES_IN_PAGE,
+        );
         let survivor_permille = (policy.survivor_ratio * 1000.0) as usize;
         let mask = policy.tenure_mask();
 
@@ -664,8 +676,8 @@ impl<VM: VMBinding> ConcurrentGenImmix<VM> {
             tenure_mask: AtomicU16::new(mask),
             tenure_policy: Mutex::new(policy),
             survivor_permille: AtomicUsize::new(survivor_permille),
-            nursery_pages: AtomicUsize::new(1),
-            nursery_min_pages: AtomicUsize::new(1),
+            nursery_pages: AtomicUsize::new(nursery_min),
+            nursery_min_pages: AtomicUsize::new(nursery_min),
             allocate_floor_pages: AtomicUsize::new(0),
             promoted_bytes: AtomicUsize::new(0),
             scavenge_epoch: AtomicUsize::new(0),
